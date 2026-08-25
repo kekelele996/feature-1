@@ -5,12 +5,52 @@ import { exportApi } from './api';
 import CpuChart from './components/CpuChart.vue';
 import NetworkChart from './components/NetworkChart.vue';
 import MemoryGauge from './components/MemoryGauge.vue';
-import type { TimeRange, ThresholdConfig } from './types';
+import type { TimeRange, ThresholdConfig, AlertStatus } from './types';
 
 const store = useMonitoringStore();
 const currentTime = ref(new Date().toLocaleString('zh-CN'));
 const showThresholdModal = ref(false);
 const tempThreshold = ref<ThresholdConfig>({ cpu: 80, memory: 80, disk: 80 });
+const alertToast = ref<{ text: string; type: 'success' | 'error' } | null>(null);
+const acknowledgingIds = ref<Set<number>>(new Set());
+const acknowledgingAll = ref(false);
+
+let toastTimer: number | null = null;
+const showToast = (text: string, type: 'success' | 'error') => {
+  alertToast.value = { text, type };
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => {
+    alertToast.value = null;
+  }, 3000);
+};
+
+const alertStatusOptions: { value: AlertStatus; label: string }[] = [
+  { value: 'all', label: '全部' },
+  { value: 'unacknowledged', label: '未确认' },
+  { value: 'acknowledged', label: '已确认' },
+];
+
+const emptyAlertText = () => {
+  if (store.alertStatus === 'unacknowledged') return '暂无未确认告警';
+  if (store.alertStatus === 'acknowledged') return '暂无已确认告警';
+  return '暂无告警';
+};
+
+const ackAlert = async (id: number) => {
+  if (acknowledgingIds.value.has(id)) return;
+  acknowledgingIds.value.add(id);
+  const result = await store.acknowledgeAlert(id);
+  acknowledgingIds.value.delete(id);
+  showToast(result.message, result.ok ? 'success' : 'error');
+};
+
+const ackAllAlerts = async () => {
+  if (acknowledgingAll.value) return;
+  acknowledgingAll.value = true;
+  const result = await store.acknowledgeAllAlerts();
+  acknowledgingAll.value = false;
+  showToast(result.message, result.ok ? 'success' : 'error');
+};
 
 const getProgressClass = (percent: number) => {
   if (percent >= 80) return 'danger';
@@ -174,24 +214,68 @@ onUnmounted(() => {
       </div>
 
       <div class="card col-span-2">
-        <h3 class="card-title">告警记录</h3>
+        <div class="alert-header">
+          <h3 class="card-title" style="margin-bottom: 0; border-bottom: none;">告警记录</h3>
+          <div class="alert-toolbar">
+            <button
+              v-for="option in alertStatusOptions"
+              :key="option.value"
+              class="btn btn-sm"
+              :class="{ active: store.alertStatus === option.value }"
+              @click="store.setAlertStatus(option.value)"
+            >
+              {{ option.label }}
+            </button>
+            <button
+              class="btn btn-sm btn-primary"
+              :disabled="acknowledgingAll"
+              @click="ackAllAlerts"
+            >
+              {{ acknowledgingAll ? '确认中...' : '一键确认未确认告警' }}
+            </button>
+          </div>
+        </div>
         <div class="alert-list">
           <div 
             v-for="alert in store.alerts" 
             :key="alert.id" 
             class="alert-item"
-            :class="{ warning: alert.metric_type !== 'CPU' }"
+            :class="{ warning: alert.metric_type !== 'CPU', acknowledged: alert.acknowledged }"
           >
-            <div class="alert-message">
-              {{ alert.metric_type }} 超过阈值 ({{ alert.threshold }}%)，当前值: {{ alert.current_value.toFixed(1) }}%
+            <div class="alert-content">
+              <div class="alert-message">
+                {{ alert.metric_type }} 超过阈值 ({{ alert.threshold }}%)，当前值: {{ alert.current_value.toFixed(1) }}%
+              </div>
+              <div class="alert-time">
+                触发时间：{{ new Date(alert.triggered_at).toLocaleString('zh-CN') }}
+                <template v-if="alert.acknowledged && alert.acknowledged_at">
+                  <span class="alert-ack-time">确认时间：{{ new Date(alert.acknowledged_at).toLocaleString('zh-CN') }}</span>
+                </template>
+              </div>
             </div>
-            <div class="alert-time">{{ new Date(alert.triggered_at).toLocaleString('zh-CN') }}</div>
+            <div class="alert-actions">
+              <span v-if="alert.acknowledged" class="alert-badge acked">已确认</span>
+              <template v-else>
+                <span class="alert-badge unacked">未确认</span>
+                <button
+                  class="btn btn-sm"
+                  :disabled="acknowledgingIds.has(alert.id)"
+                  @click="ackAlert(alert.id)"
+                >
+                  {{ acknowledgingIds.has(alert.id) ? '确认中...' : '确认' }}
+                </button>
+              </template>
+            </div>
           </div>
           <div v-if="store.alerts.length === 0" style="text-align: center; color: #8fa4bf; padding: 20px;">
-            暂无告警
+            {{ emptyAlertText() }}
           </div>
         </div>
       </div>
+    </div>
+
+    <div v-if="alertToast" class="toast" :class="alertToast.type">
+      {{ alertToast.text }}
     </div>
 
     <div v-if="showThresholdModal" class="modal-overlay" @click="showThresholdModal = false">
