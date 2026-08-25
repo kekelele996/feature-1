@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.utils import timezone
 from .models import MetricData, ProcessData, AlertData, ThresholdConfig
 
 
@@ -19,13 +20,15 @@ class ProcessDataAdmin(admin.ModelAdmin):
 
 @admin.register(AlertData)
 class AlertDataAdmin(admin.ModelAdmin):
-    list_display = ('metric_type', 'threshold', 'current_value', 'triggered_at', 'acknowledged')
+    list_display = ('metric_type', 'threshold', 'current_value', 'triggered_at', 'acknowledged', 'acknowledged_at')
     list_filter = ('metric_type', 'triggered_at', 'acknowledged')
     actions = ['mark_acknowledged']
 
     def mark_acknowledged(self, request, queryset):
-        queryset.update(acknowledged=True)
-        self.message_user(request, f"已确认 {queryset.count()} 条告警")
+        updated = queryset.filter(acknowledged=False).update(
+            acknowledged=True, acknowledged_at=timezone.now()
+        )
+        self.message_user(request, f"已确认 {updated} 条告警")
     mark_acknowledged.short_description = "标记为已确认"
 
 

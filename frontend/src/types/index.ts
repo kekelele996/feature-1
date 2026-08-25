@@ -27,6 +27,29 @@ export interface AlertData {
   current_value: number;
   triggered_at: string;
   acknowledged: boolean;
+  acknowledged_at: string | null;
+}
+
+export type AlertFilter = 'all' | 'unacknowledged' | 'acknowledged';
+
+export interface AlertCounts {
+  total: number;
+  unacknowledged: number;
+  acknowledged: number;
+}
+
+export interface AlertListResponse {
+  success: boolean;
+  data: AlertData[];
+  counts: AlertCounts;
+  message?: string;
+}
+
+export type NoticeType = 'success' | 'error';
+
+export interface ActionNotice {
+  type: NoticeType;
+  text: string;
 }
 
 export interface ThresholdConfig {
