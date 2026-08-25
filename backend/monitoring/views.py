@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.db import transaction
 from django.http import HttpResponse
 from rest_framework import viewsets, status
 from rest_framework.decorators import api_view, action
@@ -13,6 +14,9 @@ from .serializers import (
 from datetime import timedelta
 import csv
 import io
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 @api_view(['GET'])
@@ -120,12 +124,92 @@ class AlertDataViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AlertData.objects.all()
     serializer_class = AlertDataSerializer
 
+    VALID_STATUS_FILTERS = ('all', 'unacknowledged', 'acknowledged')
+
     def list(self, request, *args, **kwargs):
-        alerts = AlertData.objects.all()[:50]
+        status_filter = request.query_params.get('status', 'all')
+        if status_filter not in self.VALID_STATUS_FILTERS:
+            return Response({
+                'success': False,
+                'message': f"无效的筛选参数: {status_filter}，可选值为 all、unacknowledged、acknowledged"
+            }, status=status.HTTP_400_BAD_REQUEST)
+
+        alerts = AlertData.objects.all()
+        if status_filter == 'unacknowledged':
+            alerts = alerts.filter(acknowledged=False)
+        elif status_filter == 'acknowledged':
+            alerts = alerts.filter(acknowledged=True)
+        alerts = alerts[:50]
+
         serializer = self.get_serializer(alerts, many=True)
+
+        total = AlertData.objects.count()
+        acknowledged_count = AlertData.objects.filter(acknowledged=True).count()
         return Response({
             'success': True,
-            'data': serializer.data
+            'data': serializer.data,
+            'counts': {
+                'total': total,
+                'unacknowledged': total - acknowledged_count,
+                'acknowledged': acknowledged_count,
+            }
+        })
+
+    @action(detail=True, methods=['post'])
+    def acknowledge(self, request, pk=None):
+        try:
+            alert = AlertData.objects.get(pk=pk)
+        except (AlertData.DoesNotExist, ValueError):
+            return Response({
+                'success': False,
+                'message': f'告警记录 {pk} 不存在，确认失败'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        if alert.acknowledged:
+            return Response({
+                'success': True,
+                'data': self.get_serializer(alert).data,
+                'message': '该告警已确认，无需重复操作'
+            })
+
+        alert.acknowledged = True
+        alert.acknowledged_at = timezone.now()
+        alert.save(update_fields=['acknowledged', 'acknowledged_at'])
+
+        return Response({
+            'success': True,
+            'data': self.get_serializer(alert).data,
+            'message': '告警确认成功'
+        })
+
+    @action(detail=False, methods=['post'], url_path='acknowledge-all')
+    def acknowledge_all(self, request):
+        unacknowledged = AlertData.objects.filter(acknowledged=False)
+        unacknowledged_count = unacknowledged.count()
+        if unacknowledged_count == 0:
+            return Response({
+                'success': True,
+                'data': {'acknowledged_count': 0},
+                'message': '当前没有未确认告警'
+            })
+
+        try:
+            with transaction.atomic():
+                updated = unacknowledged.update(
+                    acknowledged=True,
+                    acknowledged_at=timezone.now()
+                )
+        except Exception as e:
+            logger.error(f"Error acknowledging all alerts: {e}")
+            return Response({
+                'success': False,
+                'message': '一键确认失败，请稍后重试'
+            }, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        return Response({
+            'success': True,
+            'data': {'acknowledged_count': updated},
+            'message': f'已成功确认 {updated} 条未确认告警'
         })
 
 

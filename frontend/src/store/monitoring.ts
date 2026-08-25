@@ -1,7 +1,34 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { MetricData, ProcessData, AlertData, ThresholdConfig, TimeRange } from '../types';
+import axios from 'axios';
+import type {
+  MetricData,
+  ProcessData,
+  AlertData,
+  AlertFilter,
+  AlertCounts,
+  ActionNotice,
+  ThresholdConfig,
+  TimeRange,
+} from '../types';
 import { metricsApi, processApi, alertApi } from '../api';
+
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  if (axios.isAxiosError(err)) {
+    const serverMessage = err.response?.data?.message;
+    if (typeof serverMessage === 'string' && serverMessage) {
+      return serverMessage;
+    }
+    if (err.code === 'ECONNABORTED') {
+      return '请求超时，请稍后重试';
+    }
+    if (err.response) {
+      return `${fallback}（HTTP ${err.response.status}）`;
+    }
+    return '网络连接失败，请检查网络后重试';
+  }
+  return fallback;
+};
 
 export const useMonitoringStore = defineStore('monitoring', () => {
   const latestMetric = ref<MetricData | null>(null);
@@ -12,6 +39,24 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const timeRange = ref<TimeRange>('1h');
   const loading = ref(false);
   const error = ref<string | null>(null);
+
+  const alertFilter = ref<AlertFilter>('all');
+  const alertCounts = ref<AlertCounts>({ total: 0, unacknowledged: 0, acknowledged: 0 });
+  const alertActionLoading = ref(false);
+  const acknowledgingId = ref<number | null>(null);
+  const notice = ref<ActionNotice | null>(null);
+  let noticeTimer: number | null = null;
+
+  const showNotice = (type: ActionNotice['type'], text: string) => {
+    notice.value = { type, text };
+    if (noticeTimer !== null) {
+      window.clearTimeout(noticeTimer);
+    }
+    noticeTimer = window.setTimeout(() => {
+      notice.value = null;
+      noticeTimer = null;
+    }, 3000);
+  };
 
   const fetchLatestMetric = async () => {
     try {
@@ -51,13 +96,61 @@ export const useMonitoringStore = defineStore('monitoring', () => {
 
   const fetchAlerts = async () => {
     try {
-      const response = await alertApi.getAlerts();
+      const response = await alertApi.getAlerts(alertFilter.value);
       if (response.success) {
         alerts.value = response.data;
+        alertCounts.value = response.counts;
+      } else {
+        showNotice('error', response.message || '获取告警数据失败');
       }
     } catch (err) {
       error.value = '获取告警数据失败';
+      showNotice('error', getErrorMessage(err, '获取告警数据失败，请稍后重试'));
       console.error(err);
+    }
+  };
+
+  const setAlertFilter = (filter: AlertFilter) => {
+    if (alertFilter.value === filter) return;
+    alertFilter.value = filter;
+    fetchAlerts();
+  };
+
+  const acknowledgeAlert = async (id: number) => {
+    if (acknowledgingId.value !== null) return;
+    acknowledgingId.value = id;
+    try {
+      const response = await alertApi.acknowledgeAlert(id);
+      if (response.success) {
+        showNotice('success', response.message || '告警确认成功');
+        await fetchAlerts();
+      } else {
+        showNotice('error', response.message || '告警确认失败');
+      }
+    } catch (err) {
+      showNotice('error', getErrorMessage(err, '告警确认失败，请稍后重试'));
+      console.error(err);
+    } finally {
+      acknowledgingId.value = null;
+    }
+  };
+
+  const acknowledgeAllAlerts = async () => {
+    if (alertActionLoading.value || alertCounts.value.unacknowledged === 0) return;
+    alertActionLoading.value = true;
+    try {
+      const response = await alertApi.acknowledgeAllAlerts();
+      if (response.success) {
+        showNotice('success', response.message || '已确认全部未确认告警');
+        await fetchAlerts();
+      } else {
+        showNotice('error', response.message || '一键确认失败');
+      }
+    } catch (err) {
+      showNotice('error', getErrorMessage(err, '一键确认失败，请稍后重试'));
+      console.error(err);
+    } finally {
+      alertActionLoading.value = false;
     }
   };
 
@@ -114,10 +207,18 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     timeRange,
     loading,
     error,
+    alertFilter,
+    alertCounts,
+    alertActionLoading,
+    acknowledgingId,
+    notice,
     fetchLatestMetric,
     fetchMetricHistory,
     fetchTopProcesses,
     fetchAlerts,
+    setAlertFilter,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
     fetchThreshold,
     updateThreshold,
     setTimeRange,

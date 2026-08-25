@@ -204,6 +204,215 @@ tr:hover td {
 .alert-message {
   font-size: 14px;
   color: #e0e6ed;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.alert-filters {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.filter-btn {
+  padding: 6px 14px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(0, 200, 255, 0.2);
+  color: #8fa4bf;
+  border-radius: 20px;
+  cursor: pointer;
+  font-size: 13px;
+  transition: all 0.3s ease;
+}
+
+.filter-btn:hover {
+  border-color: rgba(0, 200, 255, 0.5);
+  color: #e0e6ed;
+}
+
+.filter-btn.active {
+  background: linear-gradient(180deg, rgba(0, 212, 255, 0.35), rgba(0, 150, 200, 0.35));
+  border-color: #00d4ff;
+  color: #fff;
+}
+
+.filter-count {
+  display: inline-block;
+  min-width: 20px;
+  padding: 0 6px;
+  margin-left: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.filter-count.unread {
+  background: rgba(255, 68, 68, 0.25);
+  color: #ff6b6b;
+  font-weight: 600;
+}
+
+.btn-sm {
+  padding: 6px 14px;
+  font-size: 13px;
+}
+
+.btn:disabled,
+.btn:disabled:hover {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.btn-primary:disabled:hover {
+  background: linear-gradient(180deg, #00d4ff, #0088ff);
+  border: none;
+}
+
+.btn-acknowledge:disabled:hover {
+  background: linear-gradient(180deg, rgba(255, 170, 0, 0.35), rgba(255, 102, 0, 0.35));
+  border-color: rgba(255, 170, 0, 0.6);
+}
+
+.btn-acknowledge {
+  background: linear-gradient(180deg, rgba(255, 170, 0, 0.35), rgba(255, 102, 0, 0.35));
+  border-color: rgba(255, 170, 0, 0.6);
+  white-space: nowrap;
+}
+
+.btn-acknowledge:hover {
+  background: linear-gradient(180deg, rgba(255, 190, 40, 0.5), rgba(255, 120, 20, 0.5));
+  border-color: #ffaa00;
+  box-shadow: 0 0 15px rgba(255, 170, 0, 0.3);
+}
+
+.alert-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.alert-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-actions {
+  flex-shrink: 0;
+}
+
+.alert-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4444;
+  box-shadow: 0 0 8px rgba(255, 68, 68, 0.8);
+  animation: pulse 2s infinite;
+}
+
+.alert-item.warning .alert-status-dot {
+  background: #ffaa00;
+  box-shadow: 0 0 8px rgba(255, 170, 0, 0.8);
+}
+
+.alert-ack-time {
+  color: #00cc88;
+}
+
+.alert-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.alert-badge.acknowledged {
+  background: rgba(0, 204, 136, 0.12);
+  color: #00cc88;
+  border: 1px solid rgba(0, 204, 136, 0.35);
+}
+
+.alert-item.acknowledged {
+  background: rgba(0, 204, 136, 0.06);
+  border-left-color: rgba(0, 204, 136, 0.6);
+  opacity: 0.75;
+}
+
+.alert-item.acknowledged .alert-status-dot {
+  background: #00cc88;
+  box-shadow: none;
+  animation: none;
+}
+
+.alert-empty {
+  text-align: center;
+  color: #8fa4bf;
+  padding: 32px 20px;
+  font-size: 14px;
+}
+
+.toast {
+  position: fixed;
+  top: 24px;
+  right: 24px;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #fff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+  animation: toast-slide-in 0.3s ease;
+  max-width: 360px;
+}
+
+.toast.success {
+  background: linear-gradient(180deg, rgba(0, 160, 100, 0.95), rgba(0, 130, 80, 0.95));
+  border: 1px solid rgba(0, 204, 136, 0.6);
+}
+
+.toast.error {
+  background: linear-gradient(180deg, rgba(200, 50, 50, 0.95), rgba(170, 30, 30, 0.95));
+  border: 1px solid rgba(255, 68, 68, 0.6);
+}
+
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 12px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+@keyframes toast-slide-in {
+  from {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
 }
 
 .controls {

@@ -1,5 +1,14 @@
 import axios from 'axios';
-import type { MetricData, ProcessData, AlertData, ThresholdConfig, ApiResponse, TimeRange } from '../types';
+import type {
+  MetricData,
+  ProcessData,
+  AlertData,
+  AlertFilter,
+  AlertListResponse,
+  ThresholdConfig,
+  ApiResponse,
+  TimeRange,
+} from '../types';
 
 const api = axios.create({
   baseURL: '/api',
@@ -37,8 +46,18 @@ export const processApi = {
 };
 
 export const alertApi = {
-  getAlerts: async (): Promise<ApiResponse<AlertData[]>> => {
-    const response = await api.get('/alerts/');
+  getAlerts: async (filter: AlertFilter = 'all'): Promise<AlertListResponse> => {
+    const response = await api.get('/alerts/', { params: { status: filter } });
+    return response.data;
+  },
+
+  acknowledgeAlert: async (id: number): Promise<ApiResponse<AlertData>> => {
+    const response = await api.post(`/alerts/${id}/acknowledge/`);
+    return response.data;
+  },
+
+  acknowledgeAllAlerts: async (): Promise<ApiResponse<{ acknowledged_count: number }>> => {
+    const response = await api.post('/alerts/acknowledge-all/');
     return response.data;
   },
 
