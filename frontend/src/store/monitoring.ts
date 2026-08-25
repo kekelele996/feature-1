@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
-import { ref } from 'vue';
-import type { MetricData, ProcessData, AlertData, ThresholdConfig, TimeRange } from '../types';
+import { ref, computed } from 'vue';
+import type { MetricData, ProcessData, AlertData, ThresholdConfig, TimeRange, AlertFilter } from '../types';
 import { metricsApi, processApi, alertApi } from '../api';
 
 export const useMonitoringStore = defineStore('monitoring', () => {
@@ -12,6 +12,20 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const timeRange = ref<TimeRange>('1h');
   const loading = ref(false);
   const error = ref<string | null>(null);
+  const alertFilter = ref<AlertFilter>('all');
+  const alertActionLoading = ref<number | 'all' | null>(null);
+  const alertMessage = ref<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const unacknowledgedCount = computed(() =>
+    alerts.value.filter(a => !a.acknowledged).length
+  );
+
+  const setAlertMessage = (type: 'success' | 'error', text: string) => {
+    alertMessage.value = { type, text };
+    setTimeout(() => {
+      alertMessage.value = null;
+    }, 3000);
+  };
 
   const fetchLatestMetric = async () => {
     try {
@@ -51,7 +65,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
 
   const fetchAlerts = async () => {
     try {
-      const response = await alertApi.getAlerts();
+      const response = await alertApi.getAlerts(alertFilter.value);
       if (response.success) {
         alerts.value = response.data;
       }
@@ -88,6 +102,59 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     }
   };
 
+  const setAlertFilter = (filter: AlertFilter) => {
+    alertFilter.value = filter;
+    fetchAlerts();
+  };
+
+  const acknowledgeAlert = async (id: number) => {
+    try {
+      alertActionLoading.value = id;
+      const response = await alertApi.acknowledge(id);
+      if (response.success) {
+        if (alertFilter.value === 'unacknowledged') {
+          alerts.value = alerts.value.filter(a => a.id !== id);
+        } else {
+          const index = alerts.value.findIndex(a => a.id === id);
+          if (index !== -1) {
+            alerts.value[index] = response.data;
+          }
+        }
+        setAlertMessage('success', response.message || '告警已确认');
+      } else {
+        setAlertMessage('error', response.message || '确认失败');
+      }
+    } catch (err) {
+      setAlertMessage('error', '确认告警失败，请稍后重试');
+      console.error(err);
+    } finally {
+      alertActionLoading.value = null;
+    }
+  };
+
+  const acknowledgeAllAlerts = async () => {
+    try {
+      alertActionLoading.value = 'all';
+      const response = await alertApi.acknowledgeAll();
+      if (response.success) {
+        const count = response.data.updated_count;
+        if (alertFilter.value === 'unacknowledged') {
+          alerts.value = [];
+        } else {
+          await fetchAlerts();
+        }
+        setAlertMessage('success', response.message || `已确认 ${count} 条告警`);
+      } else {
+        setAlertMessage('error', response.message || '批量确认失败');
+      }
+    } catch (err) {
+      setAlertMessage('error', '批量确认失败，请稍后重试');
+      console.error(err);
+    } finally {
+      alertActionLoading.value = null;
+    }
+  };
+
   const setTimeRange = (range: TimeRange) => {
     timeRange.value = range;
     fetchMetricHistory();
@@ -114,6 +181,10 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     timeRange,
     loading,
     error,
+    alertFilter,
+    alertActionLoading,
+    alertMessage,
+    unacknowledgedCount,
     fetchLatestMetric,
     fetchMetricHistory,
     fetchTopProcesses,
@@ -121,6 +192,9 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     fetchThreshold,
     updateThreshold,
     setTimeRange,
+    setAlertFilter,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
     fetchAll,
   };
 });

@@ -27,7 +27,10 @@ export interface AlertData {
   current_value: number;
   triggered_at: string;
   acknowledged: boolean;
+  acknowledged_at: string | null;
 }
+
+export type AlertFilter = 'all' | 'unacknowledged' | 'acknowledged';
 
 export interface ThresholdConfig {
   cpu: number;
