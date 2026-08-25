@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia';
 import { ref } from 'vue';
-import type { MetricData, ProcessData, AlertData, ThresholdConfig, TimeRange } from '../types';
+import type { MetricData, ProcessData, AlertData, ThresholdConfig, TimeRange, AlertStatus } from '../types';
 import { metricsApi, processApi, alertApi } from '../api';
 
 export const useMonitoringStore = defineStore('monitoring', () => {
@@ -8,6 +8,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
   const metricHistory = ref<MetricData[]>([]);
   const topProcesses = ref<ProcessData[]>([]);
   const alerts = ref<AlertData[]>([]);
+  const alertStatus = ref<AlertStatus>('all');
   const threshold = ref<ThresholdConfig>({ cpu: 80, memory: 80, disk: 80 });
   const timeRange = ref<TimeRange>('1h');
   const loading = ref(false);
@@ -51,13 +52,46 @@ export const useMonitoringStore = defineStore('monitoring', () => {
 
   const fetchAlerts = async () => {
     try {
-      const response = await alertApi.getAlerts();
+      const response = await alertApi.getAlerts(alertStatus.value);
       if (response.success) {
         alerts.value = response.data;
       }
     } catch (err) {
       error.value = '获取告警数据失败';
       console.error(err);
+    }
+  };
+
+  const setAlertStatus = (status: AlertStatus) => {
+    alertStatus.value = status;
+    fetchAlerts();
+  };
+
+  const acknowledgeAlert = async (id: number): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const response = await alertApi.acknowledgeAlert(id);
+      if (response.success) {
+        await fetchAlerts();
+        return { ok: true, message: response.message || '告警已确认' };
+      }
+      return { ok: false, message: response.message || '确认告警失败' };
+    } catch (err) {
+      console.error(err);
+      return { ok: false, message: '确认告警失败，请稍后重试' };
+    }
+  };
+
+  const acknowledgeAllAlerts = async (): Promise<{ ok: boolean; message: string }> => {
+    try {
+      const response = await alertApi.acknowledgeAllAlerts();
+      if (response.success) {
+        await fetchAlerts();
+        return { ok: true, message: response.message || '已确认全部未确认告警' };
+      }
+      return { ok: false, message: response.message || '一键确认失败' };
+    } catch (err) {
+      console.error(err);
+      return { ok: false, message: '一键确认失败，请稍后重试' };
     }
   };
 
@@ -110,6 +144,7 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     metricHistory,
     topProcesses,
     alerts,
+    alertStatus,
     threshold,
     timeRange,
     loading,
@@ -118,6 +153,9 @@ export const useMonitoringStore = defineStore('monitoring', () => {
     fetchMetricHistory,
     fetchTopProcesses,
     fetchAlerts,
+    setAlertStatus,
+    acknowledgeAlert,
+    acknowledgeAllAlerts,
     fetchThreshold,
     updateThreshold,
     setTimeRange,

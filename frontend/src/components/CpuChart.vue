@@ -27,7 +27,6 @@ const updateChart = () => {
   });
 
   const cpuData = props.data.map((item) => item.cpu_usage);
-  const thresholdLine = props.data.map(() => props.threshold);
 
   const option: echarts.EChartsOption = {
     backgroundColor: 'transparent',

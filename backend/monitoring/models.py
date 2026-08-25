@@ -49,6 +49,7 @@ class AlertData(models.Model):
     current_value = models.FloatField(help_text="当前值")
     triggered_at = models.DateTimeField(auto_now_add=True, help_text="触发时间")
     acknowledged = models.BooleanField(default=False, help_text="是否已确认")
+    acknowledged_at = models.DateTimeField(null=True, blank=True, help_text="确认时间")
 
     class Meta:
         ordering = ['-triggered_at']

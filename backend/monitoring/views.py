@@ -121,11 +121,50 @@ class AlertDataViewSet(viewsets.ReadOnlyModelViewSet):
     serializer_class = AlertDataSerializer
 
     def list(self, request, *args, **kwargs):
-        alerts = AlertData.objects.all()[:50]
+        status_param = request.query_params.get('status', 'all')
+        alerts = AlertData.objects.all()
+        if status_param == 'unacknowledged':
+            alerts = alerts.filter(acknowledged=False)
+        elif status_param == 'acknowledged':
+            alerts = alerts.filter(acknowledged=True)
+        alerts = alerts[:50]
         serializer = self.get_serializer(alerts, many=True)
         return Response({
             'success': True,
             'data': serializer.data
+        })
+
+    @action(detail=True, methods=['post'])
+    def acknowledge(self, request, pk=None):
+        alert = self.get_object()
+        if alert.acknowledged:
+            serializer = self.get_serializer(alert)
+            return Response({
+                'success': True,
+                'message': '该告警已确认过',
+                'data': serializer.data
+            })
+        alert.acknowledged = True
+        alert.acknowledged_at = timezone.now()
+        alert.save(update_fields=['acknowledged', 'acknowledged_at'])
+        serializer = self.get_serializer(alert)
+        return Response({
+            'success': True,
+            'message': '告警已确认',
+            'data': serializer.data
+        })
+
+    @action(detail=False, methods=['post'])
+    def acknowledge_all(self, request):
+        now = timezone.now()
+        count = AlertData.objects.filter(acknowledged=False).update(
+            acknowledged=True,
+            acknowledged_at=now
+        )
+        return Response({
+            'success': True,
+            'message': f'已确认 {count} 条未确认告警',
+            'data': {'count': count}
         })
 
 

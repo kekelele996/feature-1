@@ -1,0 +1,8 @@
+#!/Users/gaobo/repositories/gitlab/评审项目/project/gdb-0825/数据可视化-系统监控大屏-feature迭代-feature迭代-1/Cyclops/backend/.venv/bin/python3
+# -*- coding: utf-8 -*-
+import re
+import sys
+from pip._internal.cli.main import main
+if __name__ == '__main__':
+    sys.argv[0] = re.sub(r'(-script\.pyw|\.exe)?$', '', sys.argv[0])
+    sys.exit(main())
