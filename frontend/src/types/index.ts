@@ -27,6 +27,7 @@ export interface AlertData {
   current_value: number;
   triggered_at: string;
   acknowledged: boolean;
+  acknowledged_at: string | null;
 }
 
 export interface ThresholdConfig {
@@ -42,3 +43,5 @@ export interface ApiResponse<T> {
 }
 
 export type TimeRange = '1h' | '6h' | '24h';
+
+export type AlertFilter = 'all' | 'unacknowledged' | 'acknowledged';

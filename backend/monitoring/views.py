@@ -120,12 +120,54 @@ class AlertDataViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = AlertData.objects.all()
     serializer_class = AlertDataSerializer
 
+    def _filtered_queryset(self, request):
+        status_param = request.query_params.get('status', 'all')
+        queryset = AlertData.objects.all()
+        if status_param == 'unacknowledged':
+            queryset = queryset.filter(acknowledged=False)
+        elif status_param == 'acknowledged':
+            queryset = queryset.filter(acknowledged=True)
+        return queryset
+
     def list(self, request, *args, **kwargs):
-        alerts = AlertData.objects.all()[:50]
+        alerts = self._filtered_queryset(request)[:50]
         serializer = self.get_serializer(alerts, many=True)
         return Response({
             'success': True,
             'data': serializer.data
+        })
+
+    @action(detail=True, methods=['post'])
+    def acknowledge(self, request, pk=None):
+        try:
+            alert = AlertData.objects.get(pk=pk)
+        except AlertData.DoesNotExist:
+            return Response({
+                'success': False,
+                'message': '告警记录不存在'
+            }, status=status.HTTP_404_NOT_FOUND)
+
+        if not alert.acknowledged:
+            alert.acknowledged = True
+            alert.acknowledged_at = timezone.now()
+            alert.save(update_fields=['acknowledged', 'acknowledged_at'])
+
+        serializer = self.get_serializer(alert)
+        return Response({
+            'success': True,
+            'data': serializer.data
+        })
+
+    @action(detail=False, methods=['post'])
+    def acknowledge_all(self, request):
+        now = timezone.now()
+        count = AlertData.objects.filter(acknowledged=False).update(
+            acknowledged=True,
+            acknowledged_at=now
+        )
+        return Response({
+            'success': True,
+            'data': {'acknowledged_count': count}
         })
 
 
