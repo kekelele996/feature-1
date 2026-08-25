@@ -5,7 +5,7 @@ import { exportApi } from './api';
 import CpuChart from './components/CpuChart.vue';
 import NetworkChart from './components/NetworkChart.vue';
 import MemoryGauge from './components/MemoryGauge.vue';
-import type { TimeRange, ThresholdConfig } from './types';
+import type { TimeRange, ThresholdConfig, AlertFilter } from './types';
 
 const store = useMonitoringStore();
 const currentTime = ref(new Date().toLocaleString('zh-CN'));
@@ -34,6 +34,28 @@ const saveThreshold = async () => {
 
 const exportData = async () => {
   await exportApi.exportCSV(store.timeRange);
+};
+
+const alertFilters: { label: string; value: AlertFilter }[] = [
+  { label: '全部', value: 'all' },
+  { label: '未确认', value: 'unacknowledged' },
+  { label: '已确认', value: 'acknowledged' },
+];
+
+const setAlertFilter = (filter: AlertFilter) => {
+  store.setAlertFilter(filter);
+};
+
+const acknowledgeAlert = async (id: number) => {
+  await store.acknowledgeAlert(id);
+};
+
+const acknowledgeAll = async () => {
+  await store.acknowledgeAllAlerts();
+};
+
+const formatTime = (value: string | null) => {
+  return value ? new Date(value).toLocaleString('zh-CN') : '';
 };
 
 let refreshInterval: number | null = null;
@@ -174,21 +196,62 @@ onUnmounted(() => {
       </div>
 
       <div class="card col-span-2">
-        <h3 class="card-title">告警记录</h3>
+        <div class="alert-header">
+          <h3 class="card-title" style="margin: 0;">告警记录</h3>
+          <div class="alert-toolbar">
+            <div class="alert-filters">
+              <button
+                v-for="filter in alertFilters"
+                :key="filter.value"
+                class="btn btn-sm"
+                :class="{ active: store.alertFilter === filter.value }"
+                @click="setAlertFilter(filter.value)"
+              >
+                {{ filter.label }}
+              </button>
+            </div>
+            <button
+              class="btn btn-sm btn-primary"
+              :disabled="store.alertActionLoading"
+              @click="acknowledgeAll"
+            >
+              一键确认
+            </button>
+          </div>
+        </div>
+        <div v-if="store.alertMessage" class="alert-tip">{{ store.alertMessage }}</div>
         <div class="alert-list">
           <div 
             v-for="alert in store.alerts" 
             :key="alert.id" 
             class="alert-item"
-            :class="{ warning: alert.metric_type !== 'CPU' }"
+            :class="{ warning: alert.metric_type !== 'CPU', acknowledged: alert.acknowledged }"
           >
-            <div class="alert-message">
-              {{ alert.metric_type }} 超过阈值 ({{ alert.threshold }}%)，当前值: {{ alert.current_value.toFixed(1) }}%
+            <div class="alert-content">
+              <div class="alert-message">
+                {{ alert.metric_type }} 超过阈值 ({{ alert.threshold }}%)，当前值: {{ alert.current_value.toFixed(1) }}%
+              </div>
+              <div class="alert-time">触发时间：{{ formatTime(alert.triggered_at) }}</div>
+              <div v-if="alert.acknowledged" class="alert-ack-time">
+                确认时间：{{ formatTime(alert.acknowledged_at) }}
+              </div>
             </div>
-            <div class="alert-time">{{ new Date(alert.triggered_at).toLocaleString('zh-CN') }}</div>
+            <div class="alert-action">
+              <span v-if="alert.acknowledged" class="alert-status acked">已确认</span>
+              <template v-else>
+                <span class="alert-status unacked">未确认</span>
+                <button
+                  class="btn btn-sm"
+                  :disabled="store.alertActionLoading"
+                  @click="acknowledgeAlert(alert.id)"
+                >
+                  确认
+                </button>
+              </template>
+            </div>
           </div>
           <div v-if="store.alerts.length === 0" style="text-align: center; color: #8fa4bf; padding: 20px;">
-            暂无告警
+            {{ store.alertFilter === 'unacknowledged' ? '暂无未确认告警' : store.alertFilter === 'acknowledged' ? '暂无已确认告警' : '暂无告警' }}
           </div>
         </div>
       </div>
@@ -239,4 +302,92 @@ onUnmounted(() => {
   padding: 24px;
   min-width: 400px;
 }
+
+.alert-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.alert-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.alert-filters {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-sm {
+  padding: 4px 12px;
+  font-size: 12px;
+}
+
+.btn-sm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.alert-tip {
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: rgba(0, 200, 255, 0.12);
+  border: 1px solid rgba(0, 200, 255, 0.3);
+  color: #7fd4ff;
+  font-size: 13px;
+}
+
+.alert-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.alert-item.acknowledged {
+  opacity: 0.65;
+}
+
+.alert-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.alert-ack-time {
+  font-size: 12px;
+  color: #8fa4bf;
+  margin-top: 2px;
+}
+
+.alert-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.alert-status {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.alert-status.unacked {
+  color: #ffb454;
+  background: rgba(255, 180, 84, 0.15);
+}
+
+.alert-status.acked {
+  color: #52c41a;
+  background: rgba(82, 196, 26, 0.15);
+}
+
 </style>

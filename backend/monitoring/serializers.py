@@ -17,7 +17,8 @@ class ProcessDataSerializer(serializers.ModelSerializer):
 class AlertDataSerializer(serializers.ModelSerializer):
     class Meta:
         model = AlertData
-        fields = '__all__'
+        fields = ['id', 'metric_type', 'threshold', 'current_value',
+                  'triggered_at', 'acknowledged', 'acknowledged_at']
 
 
 class ThresholdConfigSerializer(serializers.ModelSerializer):

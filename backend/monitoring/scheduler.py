@@ -89,7 +89,10 @@ def collect_processes():
 
 def start_scheduler():
     global scheduler
-    
+
+    if os.getenv('DISABLE_SCHEDULER') == '1':
+        return
+
     if scheduler is not None and scheduler.running:
         return
     
